@@ -14,6 +14,29 @@ from src.utils.serial import content_digest
 logger = logging.getLogger(__name__)
 
 
+class JobFailure(Exception):
+    def __init__(self, run_id, cause):
+        super().__init__(str(cause))
+        self.run_id = run_id
+        self.cause = cause
+
+
+def _seal(db, task):
+    """Return the sealed certificate, deriving it only for legacy rows.
+
+    Normal orders carry a seal produced at acceptance. A queued row without
+    one predates retention; recompute it only while the source volume is still
+    present, and otherwise refuse rather than certify from purged data.
+    """
+    if task["sealed"] is not None:
+        return task["sealed"], task["digest"]
+    payload = db.scalar(select(cases.c.payload).where(cases.c.id == task["case_id"]))
+    if payload is None:
+        raise JobFailure(task["id"], ValueError("复检单缺少封存的证据"))
+    result = scenario.run(payload, task["parameter"], db)
+    return result, content_digest(result)
+
+
 def service_one():
     with engine.begin() as db:
         statement = (
@@ -23,22 +46,16 @@ def service_one():
         task = db.execute(statement).mappings().first()
         if task is None:
             return False
-        payload = db.scalar(select(cases.c.payload).where(cases.c.id == task["case_id"]))
-        try:
-            result = scenario.run(payload, task["parameter"], db)
-            output = {"status": JobState.DONE, "result": result, "digest": content_digest(result)}
-        except Exception as exc:
-            # Let the failed database transaction roll back before persisting the error.
-            raise JobFailure(task["id"], exc) from exc
-        finish(db, task["id"], output)
+        result, digest = _seal(db, task)
+        finish(db, task["id"], {
+            "status": JobState.DONE,
+            "result": result,
+            # The seal has served its purpose; keep a single authoritative
+            # certificate on the run rather than a duplicate.
+            "sealed": None,
+            "digest": digest,
+        })
         return True
-
-
-class JobFailure(Exception):
-    def __init__(self, run_id, cause):
-        super().__init__(str(cause))
-        self.run_id = run_id
-        self.cause = cause
 
 
 def fail(job_failure):

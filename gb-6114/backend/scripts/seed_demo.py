@@ -1,11 +1,13 @@
 import json
+from time import time
 from sqlalchemy import func, select
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from migrations.v001_workbench import upgrade
+from migrations.v001_workbench import upgrade as upgrade_v1
+from migrations.v002_retention import upgrade as upgrade_v2
 from src.config.resources import engine
-from src.config.settings import DEMO_PASSWORD
+from src.config.settings import DEMO_PASSWORD, RETENTION_SECONDS
 from src.constants.roles import Role
 from src.domain.scenario import FIXTURES
 from src.models.cases import cases
@@ -23,7 +25,8 @@ def insert_new(db, table, key, values):
 
 def setup_schema():
     with engine.begin() as db:
-        upgrade(db)
+        upgrade_v1(db)
+        upgrade_v2(db)
 
 
 def seed():
@@ -36,6 +39,14 @@ def seed():
                 })
         for fixture in FIXTURES:
             insert_new(db, cases, "code", {**fixture, "created_by": "seed"})
+        # Give newly seeded demo volumes a retention window; leave the expiry
+        # of existing volumes untouched so a re-seed never resurrects them.
+        db.execute(
+            cases.update()
+            .where(cases.c.expires_at.is_(None), cases.c.purged_at.is_(None))
+            .where(cases.c.created_by == "seed")
+            .values(expires_at=int(time()) + RETENTION_SECONDS)
+        )
         return {table.name: db.scalar(select(func.count()).select_from(table)) for table in (users, cases)}
 
 

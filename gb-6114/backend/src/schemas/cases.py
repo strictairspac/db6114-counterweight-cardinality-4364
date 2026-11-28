@@ -23,7 +23,13 @@ class CaseInput(BaseModel):
         return payload
 
 
-class CaseEntry(CaseInput):
+class CaseEntry(BaseModel):
     id: int
     code: str
+    title: str
+    description: str
+    # None once the source volume has been purged (no copy is kept).
+    payload: dict | None
     created_by: str
+    expires_at: int | None
+    purged_at: int | None

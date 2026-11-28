@@ -6,3 +6,7 @@ PyMySQL==1.1.1
 cryptography==45.0.4
 redis==6.2.0
 PyJWT==2.10.1
+
+# Development / verification
+pytest==8.3.5
+httpx==0.28.1

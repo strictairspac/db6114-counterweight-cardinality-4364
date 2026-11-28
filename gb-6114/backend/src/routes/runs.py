@@ -43,6 +43,9 @@ def export(run_id: int):
         if run["status"] != JobState.DONE:
             raise HTTPException(409, "没有可导出的执行结果")
         run["review"] = reviews.get(db, run_id)
+    # The seal is an internal copy of the result; keep the handover file
+    # shape unchanged by exporting only the public evidence fields.
+    run.pop("sealed", None)
     return Response(canonical_json(run), media_type="application/json", headers={
         "Content-Disposition": f"attachment; filename=evidence-{run_id}.json",
     })

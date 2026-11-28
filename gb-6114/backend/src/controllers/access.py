@@ -33,3 +33,4 @@ def require_role(role):
 
 operator = require_role(Role.OPERATOR)
 reviewer = require_role(Role.REVIEWER)
+librarian = require_role(Role.LIBRARIAN)

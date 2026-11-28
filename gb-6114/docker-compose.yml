@@ -8,6 +8,8 @@ x-app: &app
     JWT_SECRET: ${JWT_SECRET:-local-demo-replace-with-a-random-secret-20261124}
     DEMO_PASSWORD: ${DEMO_PASSWORD:-Demo-DbWorkbench-2026}
     SEED_DEMO: ${SEED_DEMO:-true}
+    RETENTION_SECONDS: ${RETENTION_SECONDS:-2592000}
+    SWEEP_SECONDS: ${SWEEP_SECONDS:-30}
   volumes:
     - evidence:/var/lib/workbench
 services:
